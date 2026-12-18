@@ -54,9 +54,10 @@ for (const c of DATA.categories) {
 
 // ---------- charts
 const charts = [];
-function makeChart(host, title, fmt, ts, names, values, lead) {
+function makeChart(host, title, fmt, ts, names, values, lead, since) {
   const panel = el("div", "panel" + (lead ? " lead" : ""));
   panel.append(el("h3", null, title));
+  if (since) panel.append(el("p", "chart-note", `Before ${day(since)}: daily lowest price from Prisjakt's price history (stock status not known).`));
   const box = el("div", "chart"); panel.append(box); host.append(panel);
   const few = ts.length < 40;
   const series = [{ value: (u, t) => t == null ? "–" : when(t) }];
@@ -106,12 +107,12 @@ for (const c of DATA.categories) {
   const p = el("p", "summary"); summaryText(c, p); s.append(p);
   const g = el("div", "charts"); s.append(g);
   makeChart(g, "Price index for the same products (start = 100)", "index", c.ts, ["Index"], [c.index], true);
-  for (const ch of c.charts) makeChart(g, ch.title, ch.fmt, c.ts, ch.names, ch.values, false);
+  for (const ch of c.charts) makeChart(g, ch.title, ch.fmt, ch.ts || c.ts, ch.names, ch.values, false, ch.since);
 
   // table view of every series
   const det = el("details"); det.append(el("summary", null, "Show as table"));
   const wrap = el("div", "table-wrap"), t = el("table"), hr = el("tr");
-  hr.append(el("th", null, "Series"), el("th", "num", "Latest"), el("th", "num", "First scan"), el("th", "num", "Change"));
+  hr.append(el("th", null, "Series"), el("th", "num", "Latest"), el("th", "num", "First"), el("th", "num", "Change"));
   t.append(hr);
   const row = (name, vals, fmt) => {
     const nn = vals.filter(v => v != null); if (!nn.length) return;

@@ -19,6 +19,8 @@ type StorageCfg struct {
 	Sizes    []float64 // capacities (GB) for "cheapest by capacity"
 	SizeUnit string    // label sizes in GB or TB
 	Spot     float64   // headline capacity
+	Variants []string  // split "cheapest by capacity" by these (SSD interfaces)
+	SpotVar  string    // variant of the headline capacity
 }
 
 type GPUGen struct {
@@ -35,24 +37,25 @@ type Category struct {
 
 var categories = []Category{
 	{Key: "ddr5", Label: "DDR5 RAM", Path: "/c/ram-minne?1171=37753",
-		Storage: &StorageCfg{"GB", 1, []float64{16, 32, 48, 64, 96, 128}, "GB", 32}},
+		Storage: &StorageCfg{"GB", 1, []float64{16, 32, 48, 64, 96, 128}, "GB", 32, nil, ""}},
 	{Key: "ddr4", Label: "DDR4 RAM", Path: "/c/ram-minne?1171=26252",
-		Storage: &StorageCfg{"GB", 1, []float64{8, 16, 32, 64, 128}, "GB", 32}},
+		Storage: &StorageCfg{"GB", 1, []float64{8, 16, 32, 64, 128}, "GB", 32, nil, ""}},
 	{Key: "m2ssd", Label: "M.2 SSD", Path: "/c/intern-ssd?775=24843",
-		Storage: &StorageCfg{"TB", 1000, []float64{500, 1000, 2000, 4000, 8000}, "TB", 2000}},
+		Storage: &StorageCfg{"TB", 1000, []float64{500, 1000, 2000, 4000, 8000}, "TB", 2000,
+			[]string{"PCIe 5.0", "PCIe 4.0", "PCIe 3.0"}, "PCIe 4.0"}},
 	{Key: "hdd", Label: "Hard drives", Path: "/c/interna-harddiskar",
-		Storage: &StorageCfg{"TB", 1000, []float64{4000, 8000, 12000, 16000, 20000, 24000}, "TB", 8000}},
-	{Key: "nvidia", Label: "NVIDIA GPUs", Path: "/c/grafikkort?103551=36436", SpotChip: "RTX 5070",
+		Storage: &StorageCfg{"TB", 1000, []float64{4000, 8000, 12000, 16000, 20000, 24000}, "TB", 8000, nil, ""}},
+	{Key: "nvidia", Label: "NVIDIA GPUs", Path: "/c/grafikkort?103551=36436", SpotChip: "RTX 5070 12GB",
 		Gens: []GPUGen{
-			{"RTX 50 series", regexp.MustCompile(`RTX 50\d0`)},
-			{"RTX 40 series", regexp.MustCompile(`RTX 40\d0`)},
-			{"RTX 30 series", regexp.MustCompile(`RTX 30\d0`)},
+			{"RTX 50 series", regexp.MustCompile(`RTX 50[5-9]0`)},
+			{"RTX 40 series", regexp.MustCompile(`RTX 40[5-9]0`)},
+			{"RTX 30 series", regexp.MustCompile(`RTX 30[5-9]0`)},
 		}},
-	{Key: "amd", Label: "AMD GPUs", Path: "/c/grafikkort?103551=36437", SpotChip: "RX 9070 XT",
+	{Key: "amd", Label: "AMD GPUs", Path: "/c/grafikkort?103551=36437", SpotChip: "RX 9070 XT 16GB",
 		Gens: []GPUGen{
-			{"RX 9000 series", regexp.MustCompile(`RX 9\d{3}`)},
-			{"RX 7000 series", regexp.MustCompile(`RX 7\d{3}`)},
-			{"RX 6000 series", regexp.MustCompile(`RX 6\d{3}`)},
+			{"RX 9000 series", regexp.MustCompile(`RX 9[0-9]{2}0`)},
+			{"RX 7000 series", regexp.MustCompile(`RX 7[0-9]{2}0`)},
+			{"RX 6000 series", regexp.MustCompile(`RX 6[0-9]{2}0`)},
 		}},
 }
 
@@ -74,6 +77,8 @@ const (
 type Chart struct {
 	Title  string       `json:"title"`
 	Fmt    string       `json:"fmt"`
+	TS     []int64      `json:"ts,omitempty"`    // own timeline when it includes backfilled history
+	Since  int64        `json:"since,omitempty"` // first scan; earlier values are from Prisjakt's history
 	Names  []string     `json:"names"`
 	Values [][]*float64 `json:"values"`
 }
@@ -174,9 +179,41 @@ func abs64(x int64) int64 {
 	return x
 }
 
-var digitsRe = regexp.MustCompile(`\D`)
+var (
+	modelRe = regexp.MustCompile(`\d{3,4}`)
+	vramSfx = regexp.MustCompile(` (\d+)GB$`)
+)
+
+// chipLess orders "RTX 5060 Ti 8GB" < "RTX 5060 Ti 16GB" < "RTX 5070 12GB":
+// by model number, then the rest of the name, then VRAM.
+func chipLess(a, b string) bool {
+	split := func(c string) (int, string, int) {
+		model, _ := strconv.Atoi(modelRe.FindString(c))
+		gb := 0
+		if m := vramSfx.FindStringSubmatch(c); m != nil {
+			gb, _ = strconv.Atoi(m[1])
+			c = c[:len(c)-len(m[0])]
+		}
+		return model, c, gb
+	}
+	ma, na, ga := split(a)
+	mb, nb, gb := split(b)
+	if ma != mb {
+		return ma < mb
+	}
+	if na != nb {
+		return na < nb
+	}
+	return ga < gb
+}
 
 func buildAPIData(db *sql.DB) (*APIData, error) {
+	// before the next query: the pool has one connection, and that query's
+	// rows hold it until the function returns
+	hist, err := loadHistPoints(db)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := db.Query(`SELECT p.cat, r.ts, p.key, p.value FROM points p JOIN runs r ON r.id = p.run_id ORDER BY r.ts`)
 	if err != nil {
 		return nil, err
@@ -243,6 +280,44 @@ func buildAPIData(db *sql.DB) (*APIData, error) {
 			}
 			return false
 		}
+		// cheapestChart builds a chart for points keys, prefixed with the
+		// backfilled daily history from before the first scan, if any.
+		cheapestChart := func(title string, names, keys []string) Chart {
+			ch := Chart{Title: title, Fmt: "kr"}
+			hp := hist[cfg.Key]
+			seen := map[int64]bool{}
+			var hts []int64
+			for _, k := range keys {
+				for t := range hp[k] {
+					if t < ts[0] && !seen[t] {
+						seen[t] = true
+						hts = append(hts, t)
+					}
+				}
+			}
+			sort.Slice(hts, func(i, j int) bool { return hts[i] < hts[j] })
+			if len(hts) > 0 {
+				ch.TS = append(hts, ts...)
+				ch.Since = ts[0]
+			}
+			for i, k := range keys {
+				v := series(k, 0)
+				if len(hts) > 0 {
+					h := make([]*float64, len(hts))
+					for j, t := range hts {
+						if x, ok := hp[k][t]; ok {
+							h[j] = ptr(x)
+						}
+					}
+					v = append(h, v...)
+				}
+				if hasAny(v) {
+					ch.Names = append(ch.Names, names[i])
+					ch.Values = append(ch.Values, v)
+				}
+			}
+			return ch
+		}
 
 		idx := make([]float64, len(ts))
 		for i, t := range ts {
@@ -259,17 +334,30 @@ func buildAPIData(db *sql.DB) (*APIData, error) {
 				Title: fmt.Sprintf("Price per %s (in stock, 2+ shops)", s.Unit), Fmt: "kr/" + s.Unit,
 				Names:  []string{"Typical (median)", "Cheap end (10th pct)"},
 				Values: [][]*float64{series("unit:median", 1), series("unit:p10", 1)}})
-			ch := Chart{Title: "Cheapest in stock, by capacity", Fmt: "kr"}
-			for _, size := range s.Sizes {
-				key := fmt.Sprintf("size:%g", size)
-				if v := series(key, 0); hasAny(v) {
-					ch.Names = append(ch.Names, sizeLabel(size, s.SizeUnit))
-					ch.Values = append(ch.Values, v)
+			vars := s.Variants
+			if len(vars) == 0 {
+				vars = []string{""}
+			}
+			for _, v := range vars {
+				var names, keys []string
+				for _, size := range s.Sizes {
+					names = append(names, sizeLabel(size, s.SizeUnit))
+					keys = append(keys, strings.TrimSuffix(fmt.Sprintf("size:%g:%s", size, v), ":"))
+				}
+				title := "Cheapest in stock, by capacity"
+				if v != "" {
+					title = v + ": cheapest in stock, by capacity"
+				}
+				if ch := cheapestChart(title, names, keys); len(ch.Names) > 0 {
+					cd.Charts = append(cd.Charts, ch)
 				}
 			}
-			cd.Charts = append(cd.Charts, ch)
-			cd.Spot = &Spot{Label: "Cheapest " + sizeLabel(s.Spot, s.SizeUnit) + " in stock",
-				Value: latest(fmt.Sprintf("size:%g", s.Spot))}
+			spotLabel := sizeLabel(s.Spot, s.SizeUnit)
+			if s.SpotVar != "" {
+				spotLabel += " " + s.SpotVar
+			}
+			cd.Spot = &Spot{Label: "Cheapest " + spotLabel + " in stock",
+				Value: latest(strings.TrimSuffix(fmt.Sprintf("size:%g:%s", s.Spot, s.SpotVar), ":"))}
 		} else {
 			// chips seen in the latest scan, grouped by generation
 			var chips []string
@@ -287,25 +375,21 @@ func buildAPIData(db *sql.DB) (*APIData, error) {
 						gen = append(gen, c)
 					}
 				}
-				sort.Slice(gen, func(i, j int) bool {
-					a, b := digitsRe.ReplaceAllString(gen[i], ""), digitsRe.ReplaceAllString(gen[j], "")
-					if a != b {
-						return a < b
+				sort.Slice(gen, func(i, j int) bool { return chipLess(gen[i], gen[j]) })
+				// at most maxSeries lines per chart: split into even parts, higher tiers first
+				parts := (len(gen) + maxSeries - 1) / maxSeries
+				for p := parts - 1; p >= 0; p-- {
+					part := gen[p*len(gen)/parts : (p+1)*len(gen)/parts]
+					keys := make([]string, len(part))
+					for i, c := range part {
+						keys[i] = "chip:" + c
 					}
-					return gen[i] < gen[j]
-				})
-				if len(gen) > maxSeries {
-					gen = gen[len(gen)-maxSeries:] // keep the higher tiers
+					title := g.Label + ": cheapest card in stock"
+					if parts > 1 {
+						title = fmt.Sprintf("%s: cheapest in stock, %s to %s", g.Label, part[0], part[len(part)-1])
+					}
+					cd.Charts = append(cd.Charts, cheapestChart(title, part, keys))
 				}
-				if len(gen) == 0 {
-					continue
-				}
-				ch := Chart{Title: g.Label + ": cheapest card in stock", Fmt: "kr"}
-				for _, c := range gen {
-					ch.Names = append(ch.Names, c)
-					ch.Values = append(ch.Values, series("chip:"+c, 0))
-				}
-				cd.Charts = append(cd.Charts, ch)
 			}
 			cd.Spot = &Spot{Label: "Cheapest " + cfg.SpotChip + " in stock", Value: latest("chip:" + cfg.SpotChip)}
 		}

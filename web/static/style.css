@@ -83,6 +83,7 @@ section.cat h2 { margin: 0; font-size: clamp(24px, 3.4vw, 32px); line-height: 1.
   border-top: 2px solid var(--trace-hi); }
 .panel.lead { border-top-color: var(--gold); }
 .panel h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.chart-note { margin: -2px 0 8px; font-size: 12.5px; color: var(--silk-2); }
 .panel .chart { width: 100%; }
 
 /* uPlot chrome */
@@ -94,7 +95,8 @@ section.cat h2 { margin: 0; font-size: clamp(24px, 3.4vw, 32px); line-height: 1.
 .u-legend .u-series:first-child { flex-basis: 100%; }
 .u-legend .u-series th { font-weight: 400; }
 .u-legend .u-value { color: var(--silk); font-weight: 600; font-variant-numeric: tabular-nums; }
-.u-legend .u-marker { width: 14px; height: 3px; border-radius: 2px; border: 0 !important; }
+.u-legend .u-marker { width: 18px; height: 0; border-radius: 2px; border-width: 4px 0 0 0 !important; border-style: solid !important; background: none !important; margin-right: 7px; vertical-align: middle; flex: none; }
+.u-legend .u-series:first-child .u-marker { display: none; }
 .u-legend .u-series.u-off > * { opacity: 0.35; }
 
 details { margin-top: 14px; font-size: 14px; }

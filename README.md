@@ -29,16 +29,37 @@ twice a day.
      New or discontinued products don't move it.
    - **kr/GB or kr/TB:** median and 10th percentile over in-stock products
      sold by 2+ shops.
-   - **Cheapest in stock:** per capacity (RAM, SSD, HDD) or per GPU chip.
+   - **Cheapest in stock:** per capacity (RAM, HDD), per capacity and PCIe
+     version (M.2), or per GPU chip and VRAM ("RTX 5060 Ti 16GB"). The GPU chip
+     is read from the product name, because Prisjakt's `Grafikprocessor` field
+     is wrong for some cards.
 4. `GET /api/data` serves those series. The verdict (Falling / Rising / Steady)
    is the slope of the index over the last 14 days, with ±0.5% per week as the
    threshold. It needs at least two days of scans.
+
+## Backfilled history
+
+The cheapest-in-stock charts also reach back about three months before the
+first scan. Each Prisjakt product page embeds three months of that product's
+lowest price, with one entry per price change. `-history N` fetches the pages of the N
+currently cheapest products per chart line, stores the entries in `hist`, and
+turns them into one value per day (at noon) in `hist_points`. Those days use
+the lowest price whatever the stock status, and the charts say so. The price
+index and kr/GB charts only use real scans.
+
+```sh
+docker exec ai-prices ./ai-prices -history 12 && docker restart ai-prices
+```
+
+It takes about 20 minutes and can be interrupted. Running it again fetches only
+products it hasn't fetched yet.
 
 ## Project layout
 
 ```
 main.go          server, routes, scheduler, flags
 scrape.go        fetching and parsing Prisjakt listing pages
+history.go       backfill from product-page price history
 store.go         SQLite schema, saving scans, computing per-scan points
 api.go           category config and the /api/data response
 web/             index.html + static/ (app.js, style.css, uPlot)
@@ -76,7 +97,8 @@ the raw observations (use after changing a formula), then exits. With Docker:
 
 ```sh
 go test ./...
-PJ_PAGE=saved-category-page.html go test -run Listing -v   # parse a real page
+PJ_PAGE=saved-category-page.html go test -run Listing -v      # parse a real listing
+PJ_PRODUCT=saved-product-page.html go test -run History -v    # parse a real product page
 ```
 
 If Prisjakt changes its page format, scans log `no __REACT_QUERY_STATE__` or a

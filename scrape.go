@@ -39,6 +39,7 @@ type Product struct {
 	Chip      string  // GPUs: "NVIDIA GeForce RTX 5070"
 	CapGB     float64 // RAM/storage capacity in GB; 0 when unknown
 	Form      string
+	Variant   string // GPUs: VRAM ("16GB"); SSDs: interface ("PCIe 4.0", "SATA")
 }
 
 var httpClient = &http.Client{Timeout: 30 * time.Second}
@@ -244,8 +245,40 @@ func convert(rp rawProduct) Product {
 			capText = props["Lagringskapacitet"]
 		}
 		p.CapGB = capacityGB(capText, p.Name)
+		p.Variant = ssdInterface(props["Gränssnitt"], p.Name)
+	} else {
+		p.Variant = vram(props["Minneskapacitet"], p.Name)
 	}
 	return p
+}
+
+var (
+	pcieRe = regexp.MustCompile(`(?i)PCIe\s*(?:Gen\s*)?(\d)(?:\.0)?|\bGen\s*(\d)(?:x\d)?\b`)
+	vramRe = regexp.MustCompile(`(?i)(\d+)\s*GB`)
+)
+
+// ssdInterface normalises "PCIe Gen4 x4 NVMe" to "PCIe 4.0"; falls back to the name.
+func ssdInterface(text, name string) string {
+	for _, s := range []string{text, name} {
+		if m := pcieRe.FindStringSubmatch(s); m != nil {
+			return "PCIe " + m[1] + m[2] + ".0"
+		}
+		if strings.Contains(strings.ToUpper(s), "SATA") {
+			return "SATA"
+		}
+	}
+	return ""
+}
+
+// vram normalises "16GB" / "16 GB"; falls back to the last "NGB" in the name.
+func vram(text, name string) string {
+	if m := vramRe.FindStringSubmatch(text); m != nil {
+		return m[1] + "GB"
+	}
+	if ms := vramRe.FindAllStringSubmatch(name, -1); ms != nil {
+		return ms[len(ms)-1][1] + "GB"
+	}
+	return ""
 }
 
 // unescapeJSString decodes a single-quoted JS string literal body up to its

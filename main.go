@@ -45,6 +45,7 @@ func env(key, def string) string {
 func main() {
 	recompute := flag.Bool("recompute", false, "recompute all summary points from raw observations, then exit")
 	scrapeOnce := flag.Bool("scrape", false, "run one scrape now, then exit")
+	history := flag.Int("history", 0, "backfill the cheapest-price charts from Prisjakt's product price history, fetching the `N` cheapest products per capacity or GPU chip, then exit")
 	flag.Parse()
 
 	dbPath := env("DB_PATH", "data/prices.db")
@@ -59,11 +60,25 @@ func main() {
 		if err := backfillPoints(db, true); err != nil {
 			log.Fatal(err)
 		}
+		if err := computeHistPoints(db); err != nil {
+			log.Fatal(err)
+		}
 		log.Print("recomputed all points")
 		return
 	}
 	if err := backfillPoints(db, false); err != nil {
 		log.Fatalf("backfill: %v", err)
+	}
+	if *history > 0 {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := fetchHistory(ctx, db, *history); err != nil {
+			log.Printf("history: %v (run again to resume)", err)
+		}
+		if err := computeHistPoints(db); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if *scrapeOnce {
 		s.scrape(context.Background())
