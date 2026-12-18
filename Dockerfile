@@ -13,10 +13,9 @@ COPY *.go ./
 COPY web ./web
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /ai-prices .
 
-FROM debian:bookworm-slim
-
-# Copied rather than apt-installed, so this stage has no RUN step.
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+# Static base: just CA certs, /tmp, tzdata and a passwd file (~2 MB). The
+# binary is fully static, so it needs nothing else; there's no shell either.
+FROM gcr.io/distroless/static-debian12
 
 WORKDIR /app
 COPY --from=build /ai-prices ./ai-prices
