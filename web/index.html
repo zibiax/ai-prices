@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Should I Buy Now?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap">
+<link rel="stylesheet" href="/static/uPlot.min.css">
+<script src="/static/uPlot.iife.min.js" defer></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Should I buy now?</h1>
+    <p class="scan" id="scan">Loading prices…</p>
+  </header>
+
+  <ul class="board" id="board"></ul>
+  <p class="legend-note">
+    Each verdict comes from how prices for the same products have moved over the last two weeks.
+    Falling means waiting has been paying off.
+  </p>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Time range" id="range">
+      <button data-days="7" aria-pressed="false">7 days</button>
+      <button data-days="30" aria-pressed="false">30 days</button>
+      <button data-days="90" aria-pressed="false">90 days</button>
+      <button data-days="0" aria-pressed="true">All</button>
+    </div>
+    <nav class="jump" id="jump" aria-label="Categories"></nav>
+  </div>
+
+  <div id="sections"></div>
+
+  <footer>
+    <p>Prices are the lowest listed price per product on Prisjakt (prisjakt.nu), including VAT and excluding shipping.
+      “Cheapest in stock” only counts products a shop reports as in stock.</p>
+    <p>The price index follows the same products from one scan to the next and averages how much they changed
+      (geometric mean), so new or discontinued products don't move it. It starts at 100.</p>
+  </footer>
+</main>
+
+<script src="/static/app.js" defer></script>
+</body>
+</html>

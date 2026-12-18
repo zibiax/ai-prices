@@ -1,0 +1,15 @@
+services:
+  ai-prices:
+    build: .
+    container_name: ai-prices
+    # Bound to localhost only: the Cloudflare tunnel on this host reaches it at
+    # http://localhost:5090, nothing else needs to.
+    ports:
+      - "127.0.0.1:5090:5090"
+    environment:
+      TZ: Europe/Stockholm
+      SCRAPE_HOURS: "7,19"   # local hours to scan Prisjakt
+    volumes:
+      - ./data:/app/data
+    user: "1000:100"         # martin:users, so ./data stays owned by you
+    restart: unless-stopped
