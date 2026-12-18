@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- circuit board -->
+  <rect width="64" height="64" rx="12" fill="#0d2b21"/>
+  <!-- gold pins, left and right -->
+  <g fill="#d8b25a">
+    <rect x="5" y="18" width="9" height="5" rx="1"/>
+    <rect x="5" y="29.5" width="9" height="5" rx="1"/>
+    <rect x="5" y="41" width="9" height="5" rx="1"/>
+    <rect x="50" y="18" width="9" height="5" rx="1"/>
+    <rect x="50" y="29.5" width="9" height="5" rx="1"/>
+    <rect x="50" y="41" width="9" height="5" rx="1"/>
+  </g>
+  <!-- chip body -->
+  <rect x="12" y="10" width="40" height="44" rx="4" fill="#141917" stroke="#2d6450" stroke-width="2"/>
+  <!-- falling price line -->
+  <polyline points="19,21 28,30 34,25 45,40" fill="none" stroke="#8fe3b0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="37,41 45,41 45,33" fill="none" stroke="#8fe3b0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

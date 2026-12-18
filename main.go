@@ -227,6 +227,11 @@ func (s *server) routes() http.Handler {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		staticHandler.ServeHTTP(w, r)
 	})
+	// browsers and crawlers ask for /favicon.ico at the root regardless of the <link>
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		http.ServeFileFS(w, r, static, "static/favicon.ico")
+	})
 	mux.HandleFunc("GET /api/data", func(w http.ResponseWriter, r *http.Request) {
 		etag, _ := s.etag.Load().(string)
 		w.Header().Set("Content-Type", "application/json")
